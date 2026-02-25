@@ -349,7 +349,7 @@ export function Chatbot() {
 
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: data.answer || 'Sorry, I could not process your request.',
+        text: data.reply || 'Sorry, I could not process your request.',
         sender: 'bot',
         timestamp: new Date(),
         scholarship_names: data.scholarship_names,
