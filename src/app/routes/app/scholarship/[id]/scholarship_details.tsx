@@ -30,7 +30,7 @@ const ScholarshipDetailsRoute = () => {
 
       try {
         const collection = 'scholarships_403'; // Default collection
-        const url = `${env.API_URL}/firestore/${collection}/${id}`;
+        const url = `${env.API_URL}/firestore/query/${collection}/${id}`;
         console.log('Fetching scholarship from:', url);
 
         const response = await fetch(url);
