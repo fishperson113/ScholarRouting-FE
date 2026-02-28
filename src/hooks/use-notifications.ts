@@ -6,6 +6,10 @@ import { env } from '@/config/env';
 export type NotificationType =
     | 'DEADLINE_WARNING'
     | 'DEADLINE_MISSED'
+    | 'DEADLINE_TODAY'
+    | 'DEADLINE_1_DAY'
+    | 'DEADLINE_3_DAYS'
+    | 'DEADLINE_7_DAYS'
     | 'APPLICATION_ADDED'
     | 'APPLICATION_STATUS'
     | 'SCHOLARSHIP_MATCH'

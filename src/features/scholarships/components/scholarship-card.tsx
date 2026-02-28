@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import dayjs from 'dayjs';
 import { Calendar, DollarSign, Bookmark, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
@@ -46,7 +47,7 @@ export const ScholarshipCard = ({
   const [saved, setSaved] = useState(isSaved);
   const user = useUser();
   const uid = user.data?.uid;
-  const { success, error } = useToast();
+  const { success, error, warning, deadlineMissed, deadlineToday, deadlineApproaching } = useToast();
 
   const addApplicationMutation = useAddScholarshipApplication();
   const deleteApplicationMutation = useDeleteScholarshipApplication();
@@ -94,6 +95,37 @@ export const ScholarshipCard = ({
           title: 'Scholarship Saved',
           message: `${title} has been added to your applications`,
         });
+
+        // Notify if deadline is near or missed
+        if (rawDeadline) {
+          const deadlineDate = dayjs(rawDeadline);
+          const today = dayjs().startOf('day');
+          const daysLeft = deadlineDate.diff(today, 'day');
+          const formattedDate = deadlineDate.format('MMMM D, YYYY');
+
+          if (daysLeft < 0) {
+            setTimeout(() => {
+              deadlineMissed({
+                title: '⚠️ Deadline Missed!',
+                message: `The scholarship "${title}" ended on ${formattedDate}. Unfortunately, you missed the deadline.`,
+              });
+            }, 100);
+          } else if (daysLeft === 0) {
+            setTimeout(() => {
+              deadlineToday({
+                title: '⚠️ Deadline Today!',
+                message: `The scholarship "${title}" ends today! Hurry up!`,
+              });
+            }, 100);
+          } else if (daysLeft <= 7) {
+            setTimeout(() => {
+              deadlineApproaching({
+                title: '🔥 Deadline Approaching!',
+                message: `Scholarship "${title}" is ending soon. The deadline is ${formattedDate}.`,
+              });
+            }, 100);
+          }
+        }
       }
 
       // Call the optional onSave callback

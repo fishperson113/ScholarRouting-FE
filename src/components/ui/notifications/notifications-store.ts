@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 export type Notification = {
   id: string;
-  type: 'info' | 'warning' | 'success' | 'error';
+  type: 'info' | 'warning' | 'success' | 'error' | 'deadline-missed' | 'deadline-today' | 'deadline-approaching';
   title: string;
   message?: string;
 };

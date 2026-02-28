@@ -1,4 +1,4 @@
-import { Info, CircleAlert, CircleX, CircleCheck, X } from 'lucide-react';
+import { Info, CircleAlert, CircleX, CircleCheck, X, Clock } from 'lucide-react';
 import { useEffect } from 'react';
 
 const config = {
@@ -21,6 +21,21 @@ const config = {
     icon: <CircleX className="size-5 text-white" aria-hidden="true" />,
     bgColor: 'bg-red-500',
     borderColor: 'border-l-red-500',
+  },
+  'deadline-missed': {
+    icon: <Clock className="size-5 text-gray-500" aria-hidden="true" />,
+    bgColor: 'bg-gray-100',
+    borderColor: 'border-l-gray-500',
+  },
+  'deadline-today': {
+    icon: <Clock className="size-5 text-red-500" aria-hidden="true" />,
+    bgColor: 'bg-red-50',
+    borderColor: 'border-l-red-500',
+  },
+  'deadline-approaching': {
+    icon: <Clock className="size-5 text-amber-500" aria-hidden="true" />,
+    bgColor: 'bg-amber-50',
+    borderColor: 'border-l-amber-500',
   },
 };
 
@@ -62,7 +77,7 @@ export const Notification = ({
             <div className={`flex-shrink-0 ${bgColor} rounded-full p-1.5 flex items-center justify-center`}>
               {icon}
             </div>
-            
+
             {/* Content */}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-gray-900">{title}</p>
@@ -70,7 +85,7 @@ export const Notification = ({
                 <p className="mt-1 text-sm text-gray-600">{message}</p>
               )}
             </div>
-            
+
             {/* Close Button */}
             <button
               className="flex-shrink-0 inline-flex rounded-md text-gray-400 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300 transition-colors"
