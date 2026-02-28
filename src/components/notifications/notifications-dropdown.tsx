@@ -13,7 +13,14 @@ dayjs.extend(relativeTime);
 
 const getNotificationIcon = (type: NotificationType) => {
     switch (type) {
+        case 'DEADLINE_MISSED':
+            return <Clock className="h-5 w-5 text-gray-500" />;
+        case 'DEADLINE_TODAY':
+            return <Clock className="h-5 w-5 text-red-500" />;
         case 'DEADLINE_WARNING':
+        case 'DEADLINE_1_DAY':
+        case 'DEADLINE_3_DAYS':
+        case 'DEADLINE_7_DAYS':
             return <Clock className="h-5 w-5 text-amber-500" />;
         case 'APPLICATION_STATUS':
             return <CheckCircle className="h-5 w-5 text-green-500" />;
@@ -28,7 +35,14 @@ const getNotificationIcon = (type: NotificationType) => {
 
 const getNotificationColor = (type: NotificationType) => {
     switch (type) {
+        case 'DEADLINE_MISSED':
+            return 'bg-gray-100';
+        case 'DEADLINE_TODAY':
+            return 'bg-red-50';
         case 'DEADLINE_WARNING':
+        case 'DEADLINE_1_DAY':
+        case 'DEADLINE_3_DAYS':
+        case 'DEADLINE_7_DAYS':
             return 'bg-amber-50';
         case 'APPLICATION_STATUS':
             return 'bg-green-50';
@@ -117,71 +131,92 @@ export const NotificationDropdown = () => {
                             </div>
                         ) : (
                             <div className="divide-y divide-gray-50">
-                                {notifications.map((notif) => (
-                                    <div
-                                        key={notif.id}
-                                        onClick={() => handleNotificationClick(notif)}
-                                        className={cn(
-                                            "group px-4 py-3 cursor-pointer transition-colors relative",
-                                            notif.isRead ? "bg-white hover:bg-gray-50" : "bg-purple-50/40 hover:bg-purple-50/70"
-                                        )}
-                                    >
-                                        <div className="flex gap-3">
-                                            {/* Icon */}
+                                {notifications.map((notif) => {
+                                    const isDeadlineNotif = ['DEADLINE_WARNING', 'DEADLINE_MISSED', 'DEADLINE_TODAY', 'DEADLINE_1_DAY', 'DEADLINE_3_DAYS', 'DEADLINE_7_DAYS'].includes(notif.type);
+
+                                    return (
+                                        <div
+                                            key={notif.id}
+                                            onClick={() => handleNotificationClick(notif)}
+                                            className={cn(
+                                                "group px-4 py-3 cursor-pointer transition-colors relative",
+                                                notif.isRead ? "bg-white hover:bg-gray-50" : "bg-purple-50/40 hover:bg-purple-50/70"
+                                            )}
+                                        >
                                             <div className={cn(
-                                                "flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center",
-                                                getNotificationColor(notif.type)
+                                                "flex gap-3",
+                                                // Center align vertically if it's a deadline notification (no title), otherwise align top
+                                                isDeadlineNotif ? "items-center" : "items-start"
                                             )}>
-                                                {getNotificationIcon(notif.type)}
-                                            </div>
-
-                                            {/* Content */}
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex justify-between items-start">
-                                                    <p className={cn(
-                                                        "text-sm font-medium pr-2 truncate",
-                                                        notif.isRead ? "text-gray-700" : "text-gray-900"
-                                                    )}>
-                                                        {notif.title}
-                                                    </p>
-                                                    <span className="text-[10px] text-gray-400 whitespace-nowrap flex-shrink-0">
-                                                        {notif.createdAt ? dayjs(notif.createdAt?.toDate()).fromNow() : 'Just now'}
-                                                    </span>
+                                                {/* Icon */}
+                                                <div className={cn(
+                                                    "flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center",
+                                                    getNotificationColor(notif.type)
+                                                )}>
+                                                    {getNotificationIcon(notif.type)}
                                                 </div>
-                                                <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
-                                                    {notif.message}
-                                                </p>
 
-                                                {/* Custom content for Deadline */}
-                                                {notif.type === 'DEADLINE_WARNING' && notif.metadata?.daysLeft && (
-                                                    <div className="mt-2 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700">
-                                                        <Clock className="w-3 h-3 mr-1" />
-                                                        Expiring in {notif.metadata?.daysLeft} days
+                                                {/* Content */}
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex justify-between items-start">
+                                                        {/* Hide title for Deadline notifications, show for others */}
+                                                        {!isDeadlineNotif && (
+                                                            <p className={cn(
+                                                                "text-sm font-medium pr-2 truncate",
+                                                                notif.isRead ? "text-gray-700" : "text-gray-900"
+                                                            )}>
+                                                                {notif.title}
+                                                            </p>
+                                                        )}
+
+                                                        {/* Timestamp (top right) - Hide for deadline notifs */}
+                                                        {!isDeadlineNotif && (
+                                                            <span className="text-[10px] text-gray-400 whitespace-nowrap flex-shrink-0">
+                                                                {notif.createdAt ? dayjs(notif.createdAt?.toDate()).fromNow() : 'Just now'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Message becomes the main content */}
+                                                    <p className={cn(
+                                                        "leading-relaxed",
+                                                        isDeadlineNotif
+                                                            ? (notif.isRead ? "text-[13px] text-gray-700 font-normal" : "text-[13px] text-gray-900 font-medium")
+                                                            : "text-xs text-gray-500 mt-0.5 line-clamp-2"
+                                                    )}>
+                                                        {notif.message}
+                                                    </p>
+
+                                                    {/* Timestamp MOVED to bottom RIGHT for deadline notifs */}
+                                                    {isDeadlineNotif && (
+                                                        <p className="text-[10px] text-gray-400 mt-1 text-right">
+                                                            {notif.createdAt ? dayjs(notif.createdAt?.toDate()).fromNow() : 'Just now'}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                {/* Unread Indicator Dot */}
+                                                {!notif.isRead && (
+                                                    <div className="absolute top-1/2 right-3 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                        <div className="w-2 h-2 bg-purple-500 rounded-full shadow-sm"></div>
                                                     </div>
                                                 )}
                                             </div>
-
-                                            {/* Unread Indicator Dot */}
-                                            {!notif.isRead && (
-                                                <div className="absolute top-1/2 right-3 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <div className="w-2 h-2 bg-purple-500 rounded-full shadow-sm"></div>
-                                                </div>
-                                            )}
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
 
-                    {/* Footer */}
-                    {notifications.length > 0 && (
+                    {/* Footer - REMOVED per user request */}
+                    {/* {notifications.length > 0 && (
                         <div className="p-2 bg-gray-50 border-t border-gray-100 text-center">
                             <Link to="/app/notifications" className="text-xs font-medium text-gray-500 hover:text-purple-600">
                                 View all notifications
                             </Link>
                         </div>
-                    )}
+                    )} */}
                 </div>
             )}
         </div>
