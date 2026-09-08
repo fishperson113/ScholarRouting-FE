@@ -11,16 +11,20 @@ import {
   MessageSquarePlus,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import { env } from '@/config/env';
 import { useUser } from '@/lib/auth';
 import { useNavigate } from 'react-router';
 import { paths } from '@/config/paths';
 import { Message } from './chatbox-base';
 import { ChatboxBasic } from './chatbox-basic';
 import { ChatboxPro } from './chatbox-pro';
+import {
+  ChatbotPlan,
+  createChatRunId,
+  createChatThreadId,
+  runChatAgent,
+  ScholarshipRecommendation,
+} from '@/lib/chat-agent';
 import './chatbot.css';
-
-type ChatbotPlan = 'basic' | 'pro';
 
 const CHATBOT_STORAGE_KEY = 'chatbot_state';
 
@@ -103,6 +107,21 @@ export function Chatbot() {
     }
     return null;
   });
+
+  const [threadId, setThreadId] = useState(() => {
+    try {
+      const saved = localStorage.getItem(CHATBOT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (isValidStoredData(parsed) && typeof parsed.threadId === 'string') {
+          return parsed.threadId;
+        }
+      }
+    } catch {
+      // Ignore malformed local state.
+    }
+    return createChatThreadId();
+  });
   
   const [isMinimized, setIsMinimized] = useState(() => {
     try {
@@ -159,7 +178,8 @@ export function Chatbot() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const currentQueryRef = useRef<string>('');
-  const loadingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const activeRequestIdRef = useRef(0);
+  const pendingRecommendationsRef = useRef(new Map<string, ScholarshipRecommendation[]>());
 
   // Save state to localStorage whenever it changes
   useEffect(() => {
@@ -170,6 +190,7 @@ export function Chatbot() {
         isOpen,
         showPlanSelection,
         selectedPlan,
+        threadId,
         isMinimized,
         messages,
         useProfile,
@@ -178,7 +199,7 @@ export function Chatbot() {
     } catch (error) {
       console.error('Failed to save chatbot state:', error);
     }
-  }, [isOpen, showPlanSelection, selectedPlan, isMinimized, messages, useProfile, user.data?.uid]);
+  }, [isOpen, showPlanSelection, selectedPlan, threadId, isMinimized, messages, useProfile, user.data?.uid]);
 
   // Clear chat history when user changes
   useEffect(() => {
@@ -197,15 +218,13 @@ export function Chatbot() {
           setIsThinking(false);
           setLoadingStage(0);
           setUseProfile(false);
+          setThreadId(createChatThreadId());
+          activeRequestIdRef.current += 1;
           
           // Clear any ongoing requests
           if (abortControllerRef.current) {
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
-          }
-          if (loadingIntervalRef.current) {
-            clearInterval(loadingIntervalRef.current);
-            loadingIntervalRef.current = null;
           }
         }
       }
@@ -223,13 +242,11 @@ export function Chatbot() {
   }, [messages]);
 
   const handleStop = () => {
+    activeRequestIdRef.current += 1;
+    pendingRecommendationsRef.current.clear();
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-    if (loadingIntervalRef.current) {
-      clearInterval(loadingIntervalRef.current);
-      loadingIntervalRef.current = null;
     }
     setIsThinking(false);
     setLoadingStage(0);
@@ -287,8 +304,11 @@ export function Chatbot() {
   };
 
   const handleNewChat = () => {
+    activeRequestIdRef.current += 1;
+    pendingRecommendationsRef.current.clear();
     // Reset messages to initial welcome message
     setMessages(getWelcomeMessage());
+    setThreadId(createChatThreadId());
     // Clear input
     setInputValue('');
     // Reset thinking state
@@ -299,76 +319,90 @@ export function Chatbot() {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    if (loadingIntervalRef.current) {
-      clearInterval(loadingIntervalRef.current);
-      loadingIntervalRef.current = null;
-    }
   };
   
   const sendBotRequest = async (query: string) => {
     if (isThinking) return;
 
+    const requestId = activeRequestIdRef.current + 1;
+    activeRequestIdRef.current = requestId;
     currentQueryRef.current = query;
     setIsThinking(true);
     setLoadingStage(1);
 
     abortControllerRef.current = new AbortController();
 
-    loadingIntervalRef.current = setInterval(() => {
-      setLoadingStage(prev => {
-        if (prev < 4) return prev + 1;
-        return prev;
-      });
-    }, 3000);
+    const isCurrentRequest = () => activeRequestIdRef.current === requestId;
+    let streamErrorMessage: string | undefined;
 
     try {
-      const response = await fetch(`${env.API_URL}/chat/sync`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ 
-          query,
-          plan: selectedPlan,
-          user_id: user.data?.uid || null,
-          use_profile: selectedPlan === 'pro' ? useProfile : false
-        }),
+      await runChatAgent({
+        threadId,
+        runId: createChatRunId(),
+        query,
+        plan: selectedPlan ?? 'basic',
+        useProfile: selectedPlan === 'pro' && Boolean(user.data) && useProfile,
         signal: abortControllerRef.current.signal,
+        onRunStarted: () => {
+          if (isCurrentRequest()) setLoadingStage(1);
+        },
+        onToolCallStarted: () => {
+          if (isCurrentRequest()) setLoadingStage(2);
+        },
+        onTextStarted: (messageId) => {
+          if (!isCurrentRequest()) return;
+          setLoadingStage(4);
+          const recommendations = pendingRecommendationsRef.current.get(messageId)
+            ?? pendingRecommendationsRef.current.get('__latest__');
+          pendingRecommendationsRef.current.delete(messageId);
+          pendingRecommendationsRef.current.delete('__latest__');
+          setMessages(prev => {
+            if (prev.some(message => message.id === messageId)) return prev;
+            return [...prev, {
+              id: messageId,
+              text: '',
+              sender: 'bot',
+              timestamp: new Date(),
+              scholarships: recommendations,
+              scholarship_names: recommendations?.map(scholarship => scholarship.name),
+            }];
+          });
+        },
+        onTextContent: (messageId, text) => {
+          if (!isCurrentRequest()) return;
+          setMessages(prev => prev.map(message => message.id === messageId
+            ? { ...message, text }
+            : message,
+          ));
+        },
+        onRecommendations: (messageId, scholarships) => {
+          if (!isCurrentRequest()) return;
+          setMessages(prev => {
+            const targetId = messageId ?? [...prev].reverse()
+              .find(message => message.sender === 'bot')?.id;
+            if (!targetId || !prev.some(message => message.id === targetId)) {
+              pendingRecommendationsRef.current.set(messageId ?? '__latest__', scholarships);
+              return prev;
+            }
+            return prev.map(message => message.id === targetId
+              ? {
+                  ...message,
+                  scholarships,
+                  scholarship_names: scholarships.map(scholarship => scholarship.name),
+                }
+              : message,
+            );
+          });
+        },
+        onRunFinished: () => {
+          if (isCurrentRequest()) setLoadingStage(0);
+        },
+        onRunError: (message) => {
+          streamErrorMessage = message;
+        },
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to get response from chatbot');
-      }
-
-      const data = await response.json();
-
-      if (loadingIntervalRef.current) {
-        clearInterval(loadingIntervalRef.current);
-        loadingIntervalRef.current = null;
-      }
-
-      const botResponse: Message = {
-        id: (Date.now() + 1).toString(),
-        text: data.reply || 'Sorry, I could not process your request.',
-        sender: 'bot',
-        timestamp: new Date(),
-        scholarship_names: data.scholarship_names,
-        scholarships: data.scholarships || (data.scholarship_names && data.scholarship_ids 
-          ? data.scholarship_names.map((name: string, idx: number) => ({
-              name,
-              id: data.scholarship_ids[idx]
-            }))
-          : undefined),
-      };
-      setMessages(prev => [...prev, botResponse]);
     } catch (error: any) {
-      if (loadingIntervalRef.current) {
-        clearInterval(loadingIntervalRef.current);
-        loadingIntervalRef.current = null;
-      }
-
-      if (error.name === 'AbortError') {
-        console.log('Request was aborted');
+      if (error?.name === 'AbortError' || !isCurrentRequest()) {
         return;
       }
       
@@ -376,16 +410,18 @@ export function Chatbot() {
       
       const errorResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: 'Sorry, I encountered an error. Please try again later.',
+        text: streamErrorMessage || 'Sorry, I encountered an error. Please try again later.',
         sender: 'bot',
         timestamp: new Date(),
       };
       setMessages(prev => [...prev, errorResponse]);
     } finally {
-      setIsThinking(false);
-      setLoadingStage(0);
-      abortControllerRef.current = null;
-      currentQueryRef.current = '';
+      if (isCurrentRequest()) {
+        setIsThinking(false);
+        setLoadingStage(0);
+        abortControllerRef.current = null;
+        currentQueryRef.current = '';
+      }
     }
   }
   

@@ -72,9 +72,10 @@ api.interceptors.response.use(
   },
 );
 
-// Helper function for authenticated fetch calls
-// Helper function for authenticated fetch calls with Guest Support
-export const authenticatedFetch = async (url: string, options: RequestInit = {}) => {
+// Resolve the same Firebase/guest bearer token used by the REST client.
+// Keeping this in one place prevents streaming requests from drifting from
+// the authentication behavior used by the rest of the app.
+export const getAuthToken = async (): Promise<string | null> => {
   let token: string | null = null;
 
   // 1. Try to get Firebase User Token first
@@ -132,7 +133,14 @@ export const authenticatedFetch = async (url: string, options: RequestInit = {})
     }
   }
 
-  // 4. Send Request (with Token if available)
+  return token;
+};
+
+// Helper function for authenticated fetch calls with Guest Support
+export const authenticatedFetch = async (url: string, options: RequestInit = {}) => {
+  const token = await getAuthToken();
+
+  // Send Request (with Token if available)
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...options.headers,
