@@ -7,6 +7,9 @@ import {
   Eye,
   MessageSquare,
   ChevronDown,
+  Radio,
+  Sparkles,
+  Wrench,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import {
@@ -28,6 +31,13 @@ export interface Message {
   timestamp: Date;
   scholarship_names?: string[];
   scholarships?: ScholarshipInfo[];
+}
+
+export interface ChatAgentActivity {
+  stage: 'idle' | 'connecting' | 'retrieving' | 'writing' | 'complete' | 'error';
+  label: string;
+  eventCount: number;
+  toolName?: string;
 }
 
 // Helper function to parse inline markdown (bold text with **)
@@ -164,6 +174,7 @@ interface ChatboxBaseProps {
   onAskScholarship: (scholarshipName: string) => void;
   onScholarshipNameClick: (scholarshipName: string, scholarshipId?: string) => void;
   quickReplySuggestions?: Array<{ emoji: string; text: string; gradient: string }>;
+  agentActivity?: ChatAgentActivity;
 }
 
 export function ChatboxBase({
@@ -180,6 +191,7 @@ export function ChatboxBase({
   onAskScholarship,
   onScholarshipNameClick,
   quickReplySuggestions,
+  agentActivity,
 }: ChatboxBaseProps) {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -191,6 +203,60 @@ export function ChatboxBase({
     <>
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+        {isThinking && agentActivity && (
+          <div
+            className="rounded-2xl border border-indigo-100 bg-white/90 p-3 shadow-sm"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                  <Radio className="h-4 w-4" />
+                  <span className="absolute inset-0 animate-ping rounded-full bg-indigo-200/60" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-600">AG-UI live</span>
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                      {agentActivity.eventCount} events
+                    </span>
+                  </div>
+                  <p className="truncate text-xs text-slate-600">{agentActivity.label}</p>
+                  {agentActivity.toolName && (
+                    <p className="truncate font-mono text-[10px] text-indigo-500">tool · {agentActivity.toolName}</p>
+                  )}
+                </div>
+              </div>
+              <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-1.5 text-[10px] font-medium">
+              {[
+                { key: 'connecting', label: 'Run', icon: Radio },
+                { key: 'retrieving', label: 'Tools', icon: Wrench },
+                { key: 'writing', label: 'Answer', icon: Sparkles },
+              ].map(({ key, label, icon: Icon }) => {
+                const stageOrder = { idle: 0, connecting: 1, retrieving: 2, writing: 3, complete: 4, error: 4 };
+                const current = stageOrder[agentActivity.stage];
+                const target = stageOrder[key as keyof typeof stageOrder];
+                const active = current >= target;
+                return (
+                  <div
+                    key={key}
+                    className={cn(
+                      'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 transition-colors',
+                      active ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-50 text-slate-400',
+                    )}
+                  >
+                    <Icon className="h-3 w-3" />
+                    {label}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {messages.map((message) => (
           <Fragment key={message.id}>
             <div
@@ -299,6 +365,7 @@ export function ChatboxBase({
             </div>
           </div>
         )}
+
 
         {/* Quick Reply Suggestions */}
         {messages.length === 1 && quickReplySuggestions && (

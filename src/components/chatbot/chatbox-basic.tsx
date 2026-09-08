@@ -1,4 +1,4 @@
-import { ChatboxBase, Message } from './chatbox-base';
+import { ChatAgentActivity, ChatboxBase, Message } from './chatbox-base';
 
 interface ChatboxBasicProps {
   messages: Message[];
@@ -13,6 +13,7 @@ interface ChatboxBasicProps {
   onViewScholarshipDetails: (scholarshipId: string) => void;
   onAskScholarship: (scholarshipName: string) => void;
   onScholarshipNameClick: (scholarshipName: string, scholarshipId?: string) => void;
+  agentActivity?: ChatAgentActivity;
 }
 
 const BASIC_SUGGESTIONS = [

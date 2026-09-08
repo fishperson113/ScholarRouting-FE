@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { User, LogIn } from 'lucide-react';
-import { ChatboxBase, Message } from './chatbox-base';
+import { ChatAgentActivity, ChatboxBase, Message } from './chatbox-base';
 import { cn } from '@/utils/cn';
 import { useUser } from '@/lib/auth';
 
@@ -17,6 +17,7 @@ interface ChatboxProProps {
   onViewScholarshipDetails: (scholarshipId: string) => void;
   onAskScholarship: (scholarshipName: string) => void;
   onScholarshipNameClick: (scholarshipName: string, scholarshipId?: string) => void;
+  agentActivity?: ChatAgentActivity;
   useProfile?: boolean;
   onUseProfileChange?: (useProfile: boolean) => void;
 }

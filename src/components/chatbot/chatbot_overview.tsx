@@ -14,7 +14,7 @@ import { cn } from '@/utils/cn';
 import { useUser } from '@/lib/auth';
 import { useNavigate } from 'react-router';
 import { paths } from '@/config/paths';
-import { Message } from './chatbox-base';
+import { ChatAgentActivity, Message } from './chatbox-base';
 import { ChatboxBasic } from './chatbox-basic';
 import { ChatboxPro } from './chatbox-pro';
 import {
@@ -161,6 +161,11 @@ export function Chatbot() {
   const [inputValue, setInputValue] = useState('');
   const [isThinking, setIsThinking] = useState(false);
   const [loadingStage, setLoadingStage] = useState(0);
+  const [agentActivity, setAgentActivity] = useState<ChatAgentActivity>({
+    stage: 'idle',
+    label: 'AG-UI agent ready',
+    eventCount: 0,
+  });
   const [useProfile, setUseProfile] = useState(() => {
     try {
       const saved = localStorage.getItem(CHATBOT_STORAGE_KEY);
@@ -217,6 +222,7 @@ export function Chatbot() {
           setInputValue('');
           setIsThinking(false);
           setLoadingStage(0);
+          setAgentActivity({ stage: 'idle', label: 'AG-UI agent ready', eventCount: 0 });
           setUseProfile(false);
           setThreadId(createChatThreadId());
           activeRequestIdRef.current += 1;
@@ -250,6 +256,7 @@ export function Chatbot() {
     }
     setIsThinking(false);
     setLoadingStage(0);
+    setAgentActivity({ stage: 'idle', label: 'AG-UI agent ready', eventCount: 0 });
     
     // Restore the original query to the input field for editing
     setInputValue(currentQueryRef.current);
@@ -314,6 +321,7 @@ export function Chatbot() {
     // Reset thinking state
     setIsThinking(false);
     setLoadingStage(0);
+    setAgentActivity({ stage: 'idle', label: 'AG-UI agent ready', eventCount: 0 });
     // Clear any ongoing requests
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -329,6 +337,7 @@ export function Chatbot() {
     currentQueryRef.current = query;
     setIsThinking(true);
     setLoadingStage(1);
+    setAgentActivity({ stage: 'connecting', label: 'Opening an AG-UI run…', eventCount: 1 });
 
     abortControllerRef.current = new AbortController();
 
@@ -344,14 +353,37 @@ export function Chatbot() {
         useProfile: selectedPlan === 'pro' && Boolean(user.data) && useProfile,
         signal: abortControllerRef.current.signal,
         onRunStarted: () => {
-          if (isCurrentRequest()) setLoadingStage(1);
+          if (isCurrentRequest()) {
+            setLoadingStage(1);
+            setAgentActivity(prev => ({
+              ...prev,
+              stage: 'connecting',
+              label: 'Run started · waiting for agent events',
+              eventCount: prev.eventCount + 1,
+            }));
+          }
         },
         onToolCallStarted: () => {
-          if (isCurrentRequest()) setLoadingStage(2);
+          if (isCurrentRequest()) {
+            setLoadingStage(2);
+            setAgentActivity(prev => ({
+              ...prev,
+              stage: 'retrieving',
+              label: 'Searching scholarships with agent tools…',
+              toolName: 'search_scholarships',
+              eventCount: prev.eventCount + 1,
+            }));
+          }
         },
         onTextStarted: (messageId) => {
           if (!isCurrentRequest()) return;
           setLoadingStage(4);
+          setAgentActivity(prev => ({
+            ...prev,
+            stage: 'writing',
+            label: 'Agent is streaming the answer…',
+            eventCount: prev.eventCount + 1,
+          }));
           const recommendations = pendingRecommendationsRef.current.get(messageId)
             ?? pendingRecommendationsRef.current.get('__latest__');
           pendingRecommendationsRef.current.delete(messageId);
@@ -370,6 +402,12 @@ export function Chatbot() {
         },
         onTextContent: (messageId, text) => {
           if (!isCurrentRequest()) return;
+          setAgentActivity(prev => ({
+            ...prev,
+            stage: 'writing',
+            label: 'Receiving answer chunks in real time…',
+            eventCount: prev.eventCount + 1,
+          }));
           setMessages(prev => prev.map(message => message.id === messageId
             ? { ...message, text }
             : message,
@@ -377,6 +415,12 @@ export function Chatbot() {
         },
         onRecommendations: (messageId, scholarships) => {
           if (!isCurrentRequest()) return;
+          setAgentActivity(prev => ({
+            ...prev,
+            stage: 'writing',
+            label: `${scholarships.length} scholarship recommendations received`,
+            eventCount: prev.eventCount + 1,
+          }));
           setMessages(prev => {
             const targetId = messageId ?? [...prev].reverse()
               .find(message => message.sender === 'bot')?.id;
@@ -395,10 +439,26 @@ export function Chatbot() {
           });
         },
         onRunFinished: () => {
-          if (isCurrentRequest()) setLoadingStage(0);
+          if (isCurrentRequest()) {
+            setLoadingStage(0);
+            setAgentActivity(prev => ({
+              ...prev,
+              stage: 'complete',
+              label: 'Run finished · response ready',
+              eventCount: prev.eventCount + 1,
+            }));
+          }
         },
         onRunError: (message) => {
           streamErrorMessage = message;
+          if (isCurrentRequest()) {
+            setAgentActivity(prev => ({
+              ...prev,
+              stage: 'error',
+              label: message,
+              eventCount: prev.eventCount + 1,
+            }));
+          }
         },
       });
     } catch (error: any) {
@@ -414,6 +474,11 @@ export function Chatbot() {
         sender: 'bot',
         timestamp: new Date(),
       };
+      setAgentActivity(prev => ({
+        ...prev,
+        stage: 'error',
+        label: streamErrorMessage || 'The agent run could not be completed.',
+      }));
       setMessages(prev => [...prev, errorResponse]);
     } finally {
       if (isCurrentRequest()) {
@@ -672,7 +737,13 @@ export function Chatbot() {
               
               {/* Status - Only show when not minimized */}
               {!isMinimized && (
-                <div className="text-xs text-blue-200 mt-1">We're online</div>
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-blue-200">
+                  <span className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    isThinking ? 'animate-pulse bg-cyan-300' : agentActivity.stage === 'error' ? 'bg-rose-300' : 'bg-emerald-300',
+                  )} />
+                  <span>{isThinking ? agentActivity.label : agentActivity.stage === 'error' ? 'Agent needs attention' : 'AG-UI agent online'}</span>
+                </div>
               )}
             </div>
           </div>
@@ -739,6 +810,7 @@ export function Chatbot() {
                 onViewScholarshipDetails={handleViewScholarshipDetails}
                 onAskScholarship={handleAskScholarship}
                 onScholarshipNameClick={handleScholarshipNameClick}
+                agentActivity={agentActivity}
               />
             ) : (
               <ChatboxPro
@@ -754,6 +826,7 @@ export function Chatbot() {
                 onViewScholarshipDetails={handleViewScholarshipDetails}
                 onAskScholarship={handleAskScholarship}
                 onScholarshipNameClick={handleScholarshipNameClick}
+                agentActivity={agentActivity}
                 useProfile={useProfile}
                 onUseProfileChange={setUseProfile}
               />
